@@ -1,10 +1,13 @@
+import { createServer } from "node:http";
 import express from "express";
+import { Server } from "socket.io";
 import "dotenv/config";
 
 const app = express();
+const server = createServer(app);
+const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
 app.use(express.static("public"));
 
 let messages = [
@@ -27,36 +30,76 @@ let messages = [
   },
 ];
 
-app.get("/api/messages", (req, res) => {
-  res.status(200).json({ messages });
-});
-
-app.post("/api/messages", (req, res) => {
-  const { name, text } = req.body;
-
-  if (
-    typeof name !== "string" ||
-    !name.trim() ||
-    typeof text !== "string" ||
-    !text.trim()
-  ) {
-    return res.status(400).json({ error: "Name and text are required." });
-  }
-
-  const message = {
-    name: name.trim(),
-    text: text.trim(),
-    timestamp: new Date().toISOString(),
-  };
-  messages.push(message);
-
-  return res.status(201).json({ message });
-});
-
 app.get("/health", (req, res) => {
   res.status(200).json({ status: "Ok" });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
+io.on("connection", (socket) => {
+  console.log(`User connected: ${socket.id}`);
+
+  socket.on("join", (name) => {
+    if (typeof name !== "string" || !name.trim()) {
+      socket.emit("chat error", "A nickname is required.");
+      return;
+    }
+
+    if (socket.data.name) {
+      return;
+    }
+
+    socket.data.name = name.trim();
+    socket.emit("history", messages);
+    socket.broadcast.emit("chat notice", {
+      text: `${socket.data.name} joined`,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  socket.on("chat message", (text, acknowledge) => {
+    if (!socket.data.name) {
+      if (typeof acknowledge === "function") {
+        acknowledge({ error: "Join the chat before sending a message." });
+      } else {
+        socket.emit("chat error", "Join the chat before sending a message.");
+      }
+      return;
+    }
+
+    if (typeof text !== "string" || !text.trim()) {
+      if (typeof acknowledge === "function") {
+        acknowledge({ error: "A message is required." });
+      } else {
+        socket.emit("chat error", "A message is required.");
+      }
+      return;
+    }
+
+    const message = {
+      senderId: socket.id,
+      name: socket.data.name,
+      text: text.trim(),
+      timestamp: new Date().toISOString(),
+    };
+    messages.push(message);
+    io.emit("chat message", message);
+
+    if (typeof acknowledge === "function") {
+      acknowledge({ ok: true });
+    }
+  });
+
+  socket.on("disconnect", () => {
+    console.log(`User disconnected: ${socket.id}`);
+
+    if (socket.data.name) {
+      socket.broadcast.emit("chat notice", {
+        text: `${socket.data.name} left`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+  });
+});
+
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`Server is running on http://localhost:${PORT}`);
 });
