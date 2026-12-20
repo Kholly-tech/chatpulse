@@ -43,9 +43,25 @@ p {
 }
 
 .messages li {
+  width: fit-content;
+  max-width: 85%;
   padding: 1rem;
   border: 1px solid #e1e6ee;
   border-radius: 0.5rem;
+}
+
+.messages .message--own {
+  justify-self: end;
+  background: #eaf0ff;
+}
+
+.messages .message-notice {
+  justify-self: center;
+  padding: 0.5rem;
+  border: 0;
+  color: #657187;
+  font-size: 0.9rem;
+  text-align: center;
 }
 
 .messages li div {

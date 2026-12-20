@@ -2,61 +2,78 @@ const messagesList = document.querySelector("#messages");
 const messageForm = document.querySelector("#message-form");
 const statusMessage = document.querySelector("#form-status");
 
-async function loadMessages() {
-  const response = await fetch("/api/messages");
-  if (!response.ok) {
-    throw new Error("Unable to load messages.");
-  }
+const enteredName = window.prompt("What nickname would you like to use?")?.trim();
+const name = enteredName || "Anonymous";
+const socket = io();
 
-  const { messages } = await response.json();
-  messagesList.replaceChildren();
-
-  for (const message of messages) {
-    const item = document.createElement("li");
-    const heading = document.createElement("div");
-    const name = document.createElement("strong");
-    const timestamp = document.createElement("time");
-    const text = document.createElement("p");
-
-    name.textContent = message.name;
-    timestamp.dateTime = message.timestamp;
-    timestamp.textContent = new Date(message.timestamp).toLocaleString();
-    text.textContent = message.text;
-    heading.append(name, timestamp);
-    item.append(heading, text);
-    messagesList.append(item);
-  }
+if (!enteredName) {
+  statusMessage.textContent = "No nickname provided; you joined as Anonymous.";
 }
 
-messageForm.addEventListener("submit", async (event) => {
+function addMessage(message) {
+  const item = document.createElement("li");
+  if (message.senderId === socket.id) {
+    item.classList.add("message--own");
+  }
+  const heading = document.createElement("div");
+  const sender = document.createElement("strong");
+  const timestamp = document.createElement("time");
+  const text = document.createElement("p");
+
+  sender.textContent = message.name;
+  timestamp.dateTime = message.timestamp;
+  timestamp.textContent = new Date(message.timestamp).toLocaleString();
+  text.textContent = message.text;
+  heading.append(sender, timestamp);
+  item.append(heading, text);
+  messagesList.append(item);
+}
+
+function addNotice(notice) {
+  const item = document.createElement("li");
+  item.className = "message-notice";
+  item.textContent = notice.text;
+  messagesList.append(item);
+}
+
+socket.on("connect", () => {
+  socket.emit("join", name);
+});
+
+socket.on("history", (messages) => {
+  messagesList.replaceChildren();
+  messages.forEach(addMessage);
+});
+
+socket.on("chat message", addMessage);
+socket.on("chat notice", addNotice);
+socket.on("chat error", (error) => {
+  statusMessage.textContent = error;
+});
+socket.on("connect_error", (error) => {
+  statusMessage.textContent = `Unable to connect to chat: ${error.message}`;
+});
+socket.on("disconnect", () => {
+  statusMessage.textContent = "Disconnected from chat. Reconnecting…";
+});
+
+messageForm.addEventListener("submit", (event) => {
   event.preventDefault();
   statusMessage.textContent = "";
 
-  const formData = new FormData(messageForm);
-  const message = {
-    name: formData.get("name"),
-    text: formData.get("text"),
-  };
+  if (!socket.connected) {
+    statusMessage.textContent = "Not connected to chat. Please wait and try again.";
+    return;
+  }
 
-  try {
-    const response = await fetch("/api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(message),
-    });
-
-    if (!response.ok) {
-      throw new Error("Unable to send message.");
+  const text = new FormData(messageForm).get("text");
+  socket.emit("chat message", text, (response) => {
+    if (response.error) {
+      statusMessage.textContent = response.error;
+      return;
     }
 
     messageForm.elements.text.value = "";
-    await loadMessages();
     statusMessage.textContent = "Message sent.";
-  } catch (error) {
-    statusMessage.textContent = error.message;
-  }
-});
-
-loadMessages().catch((error) => {
-  statusMessage.textContent = error.message;
+  });
 });
