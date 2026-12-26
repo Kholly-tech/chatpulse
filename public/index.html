@@ -15,8 +15,17 @@
         <p>Messages from your community</p>
       </header>
 
+      <div class="room-picker">
+        <label for="room">Room</label>
+        <select id="room" name="room">
+          <option value="General">General</option>
+          <option value="Study">Study</option>
+          <option value="Random">Random</option>
+        </select>
+      </div>
+
       <section aria-labelledby="messages-heading">
-        <h2 id="messages-heading">Messages</h2>
+        <h2 id="messages-heading">Messages in <span id="current-room">General</span></h2>
         <ol id="messages" class="messages" aria-live="polite"></ol>
       </section>
 

@@ -1,6 +1,8 @@
 const messagesList = document.querySelector("#messages");
 const messageForm = document.querySelector("#message-form");
 const statusMessage = document.querySelector("#form-status");
+const roomPicker = document.querySelector("#room");
+const currentRoom = document.querySelector("#current-room");
 
 const enteredName = window.prompt("What nickname would you like to use?")?.trim();
 const name = enteredName || "Anonymous";
@@ -38,6 +40,7 @@ function addNotice(notice) {
 
 socket.on("connect", () => {
   socket.emit("join", name);
+  socket.emit("join room", roomPicker.value);
 });
 
 socket.on("history", (messages) => {
@@ -47,6 +50,9 @@ socket.on("history", (messages) => {
 
 socket.on("chat message", addMessage);
 socket.on("chat notice", addNotice);
+socket.on("error message", (error) => {
+  statusMessage.textContent = error;
+});
 socket.on("chat error", (error) => {
   statusMessage.textContent = error;
 });
@@ -55,6 +61,18 @@ socket.on("connect_error", (error) => {
 });
 socket.on("disconnect", () => {
   statusMessage.textContent = "Disconnected from chat. Reconnecting…";
+});
+
+roomPicker.addEventListener("change", () => {
+  if (!socket.connected) {
+    statusMessage.textContent = "Not connected to chat. Please wait and try again.";
+    return;
+  }
+
+  currentRoom.textContent = roomPicker.value;
+  messagesList.replaceChildren();
+  statusMessage.textContent = "";
+  socket.emit("join room", roomPicker.value);
 });
 
 messageForm.addEventListener("submit", (event) => {
